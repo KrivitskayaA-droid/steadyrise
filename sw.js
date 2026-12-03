@@ -1,5 +1,5 @@
 // Offline cache. Bump VERSION after updating files so phones fetch the new copy.
-const VERSION = "steadyrise-v1";
+const VERSION = "steadyrise-v2";
 const CORE = ["./", "./index.html", "./shim.js", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
