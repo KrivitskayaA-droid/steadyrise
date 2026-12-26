@@ -492,7 +492,7 @@ function vWorkout(){
     <div class="eyebrow">Тип тренировки</div>
     <div class="plain">${Object.entries(DAYS).map(([k,D])=>`<button class="day-pick" data-day="${k}" style="text-align:left;padding:14px 16px;display:flex;justify-content:space-between;gap:10px"><span><b style="font-weight:600">${esc(D.n)}</b><br><span class="muted" style="font-size:13px">${D.ex.filter(e=>EX[e[0]]).map(e=>EX[e[0]].n.split(" (")[0]).slice(0,4).join(" · ")}…</span></span><span class="muted">›</span></button>`).join("")}</div>
     <div class="muted" style="font-size:12px">Упражнения можно заменить, убрать или добавить уже внутри тренировки.</div></section>
-    <section class="sec">${historyPanel(ws)}${ws.length?ws.slice(0,hist.limit).map((w,i)=>`<details ${i===0?"open":""}><summary>${fmtD(w.date)} ${w.date.slice(0,4)} · ${esc((DAYS[w.dayKey]||{}).n||w.dayKey)}</summary><div class="plain" style="margin-top:8px">${(w.exercises||[]).filter(e=>(e.sets||[]).some(s=>num(s.r))||e.comment).map(e=>`<div><b style="font-weight:600">${esc(EX[e.id]?EX[e.id].n:e.name)}</b><div class="num muted" style="font-size:13px">${esc(setsStr(e.sets))}</div>${e.comment?`<div style="font-size:13px">«${esc(e.comment)}»</div>`:""}${(e.sets||[]).map((s,j)=>s.c?`<div class="muted" style="font-size:12px">${j+1}-й: ${esc(s.c)}</div>`:"").join("")}</div>`).join("")}${w.ai?`<div class="ai">${md(w.ai)}</div>`:""}<div class="row"><button class="w-rep" data-id="${esc(w._id)}">Отчёт: поделиться</button><button class="ghost w-copy" data-id="${esc(w._id)}">Скопировать</button></div><button class="edit-w" data-id="${esc(w._id)}">Исправить</button>${S.sample?`<button class="review" data-id="${esc(w._id)}">Разобрать с ИИ</button>`:""}<button class="ghost del-w" data-id="${esc(w._id)}" style="align-self:flex-start;color:var(--down)">Удалить тренировку</button></div></details>`).join(""):`<div class="empty">Нет записей за выбранный период.</div>`}${ws.length>hist.limit?`<button id="more">Ещё тренировки (${ws.length-hist.limit})</button>`:""}</section>`;
+    <section class="sec">${historyPanel(ws)}${ws.length?ws.slice(0,hist.limit).map((w,i)=>`<details ${i===0?"open":""}><summary>${fmtD(w.date)} ${w.date.slice(0,4)} · ${esc((DAYS[w.dayKey]||{}).n||w.dayKey)}</summary><div class="plain" style="margin-top:8px">${(w.exercises||[]).filter(e=>(e.sets||[]).some(s=>num(s.r))||e.comment).map(e=>`<div><b style="font-weight:600">${esc(EX[e.id]?EX[e.id].n:e.name)}</b><div class="num muted" style="font-size:13px">${esc(setsStr(e.sets))}</div>${e.comment?`<div style="font-size:13px">«${esc(e.comment)}»</div>`:""}${(e.sets||[]).map((s,j)=>s.c?`<div class="muted" style="font-size:12px">${j+1}-й: ${esc(s.c)}</div>`:"").join("")}</div>`).join("")}${w.ai?`<div class="ai">${md(w.ai)}</div>`:""}<div class="row"><button class="w-rep" data-id="${esc(w._id)}">Отчёт: поделиться</button><button class="ghost w-copy" data-id="${esc(w._id)}">Скопировать</button></div><button class="edit-w" data-id="${esc(w._id)}">Исправить</button>${S.sample?`<button class="review" data-id="${esc(w._id)}">Отправить тренировку ИИ</button>`:""}<button class="ghost del-w" data-id="${esc(w._id)}" style="align-self:flex-start;color:var(--down)">Удалить тренировку</button></div></details>`).join(""):`<div class="empty">Нет записей за выбранный период.</div>`}${ws.length>hist.limit?`<button id="more">Ещё тренировки (${ws.length-hist.limit})</button>`:""}</section>`;
   }
   const D=DAYS[dr.dayKey],key=dr.date+dr.ts;
   return `<button class="ghost" id="w_back" style="align-self:flex-start;padding-left:0">‹ К выбору дня и истории</button>
@@ -755,7 +755,7 @@ function vReport(){
 
   <section class="sec"><h2>Разбор недели</h2>
    ${saved&&saved.text?`<div class="ai">${md(saved.text)}</div><div class="muted" style="font-size:12px">Составлен ${esc(saved.at||"")}</div>`:`<div class="empty">Нажми кнопку — ИИ прочитает цифры недели и напишет, где прогресс, где откат и что делать дальше.</div>`}
-   ${S.sample?`<button class="primary" id="r_ai">${saved?"Пересоставить разбор":"Составить разбор недели"}</button>`:`<div class="muted" style="font-size:13px">Сформируй отчёт и отправь его Claude в чат — там будет разбор.</div><div class="row"><button class="primary" id="r_share">Отчёт недели: поделиться</button><button id="r_copy">Скопировать</button></div>`}
+   ${S.sample?`<button class="primary" id="r_ai">${saved?"Повторить разбор с ИИ":"Отправить неделю ИИ"}</button>`:`<div class="muted" style="font-size:13px">Сформируй отчёт и отправь его Claude в чат — там будет разбор.</div><div class="row"><button class="primary" id="r_share">Отчёт недели: поделиться</button><button id="r_copy">Скопировать</button></div>`}
    <div id="r_live"></div>
   </section>`;
 }
@@ -925,7 +925,7 @@ function bindEditor(dr,save){
  });
  $('#w_add').onclick=()=>picker(id=>{a.push(mkEx(id));save();render();$(`[data-block="${a.length-1}"]`).scrollIntoView()});
 }
-let coachPass='',chat=[],busy=false;
+let coachPass='';
 let coachUrl='';
 const connection=()=>coachPass&&coachUrl;
 async function googleRequest(url,password,fields){
@@ -939,46 +939,158 @@ async function googleRequest(url,password,fields){
 async function askCoach(prompt){
  const url=connection(),pass=coachPass;
  if(!url)throw Error('Подключи тренера');
- const approved=await new Promise(resolve=>{
- const d=modal(`<h2>Отправить в NeuralDeep через Google?</h2><div class="muted">Проверь текст: он может содержать личные данные.</div><pre>${esc(prompt)}</pre><form method="dialog" class="row"><button value="cancel">Отмена</button><button value="yes" class="primary">Отправить</button></form>`);
- d.addEventListener('close',()=>resolve(d.returnValue==='yes'))});
- if(!approved)throw Object.assign(Error('Отменено'),{code:'not_granted'});
  if(prompt.length>24000)throw Error('Слишком много данных. Сократи вопрос или отключи историю.');
  const notice=document.createElement('div');notice.className='toast';notice.setAttribute('role','status');notice.textContent='Qwen готовит ответ…';document.body.append(notice);
  try{
  const data=await googleRequest(url,pass,{prompt});if(!data.text)throw Error('Пустой ответ');return data;
  }finally{notice.remove()}
 }
-function vCoach(){return `<div class="head"><h1>Тренер</h1></div><section class="sec"><h2>Qwen 4 · NeuralDeep</h2><div class="muted">ИИ может ошибаться. Это не медицинская консультация. История чата хранится до перезагрузки.</div>
- ${connection()?`<button id="disconnect">Отключить и очистить чат</button>${chat.map(m=>`<div class="ask">${md(m)}</div>`).join('')}<textarea id="message" placeholder="Что изменить на следующей тренировке?" maxlength="3000"></textarea><label class="chip"><input type="checkbox" id="context">Приложить текущую и 3 последние тренировки</label><button class="primary" id="send" ${busy?'disabled':''}>${busy?'Жду ответ…':'Проверить и отправить'}</button>`:`<p>Подключи личный сервер. Ключ NeuralDeep в приложение вводить не нужно. Пароль действует в этой вкладке до перезагрузки.</p><label>Адрес сервера<input type="url" id="endpoint" placeholder="https://…" value="${esc(lsGet('srQwenEndpoint'))}"></label><label>Пароль сервера<input type="password" id="pass"></label><button class="primary" id="connect">Настроить</button>`}</section>`}
+// Личный вход: ключ не экспортируется, запись привязана к адресу скрипта.
+function vault(action,value){
+ return new Promise((resolve,reject)=>{
+  const req=indexedDB.open('steady-rise-coach',1);
+  req.onupgradeneeded=()=>req.result.createObjectStore('access');
+  req.onerror=req.onblocked=()=>reject(Error('Хранилище недоступно'));
+  req.onsuccess=()=>{
+   const db=req.result,tx=db.transaction('access',action==='get'?'readonly':'readwrite');
+   const store=tx.objectStore('access');
+   const op=action==='get'?store.get('login'):action==='put'?store.put(value,'login'):store.delete('login');
+   tx.oncomplete=()=>{db.close();resolve(op.result)};
+   tx.onabort=()=>{db.close();reject(tx.error)};
+  };
+ });
+}
+const encoded=s=>new TextEncoder().encode(s);
+async function rememberCoach(url,pass){
+ const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+ const iv=crypto.getRandomValues(new Uint8Array(12));
+ const box=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:encoded(url)},key,encoded(pass));
+ await vault('put',{url,key,iv,box});
+}
+async function restoreCoach(){
+ if(!lsGet('srRemember22'))return;
+ try{
+  const entry=await vault('get');
+  if(!entry||entry.url!==lsGet('srGoogleUrl'))throw Error();
+  const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:entry.iv,additionalData:encoded(entry.url)},entry.key,entry.box);
+  coachPass=new TextDecoder().decode(raw);coachUrl=entry.url;S.sample=askCoach;
+ }catch{lsSet('srRemember22',false);coachError='Не удалось восстановить вход. Подключись ещё раз.'}
+}
+let chat=lsGet('srChat22')||[],draftQuestion=lsGet('srQuestion22')||'',busy=false,coachError='';
+const selection={work:true,body:true,range:'last',...lsGet('srContext22')};
+const scope=()=>JSON.stringify([selection.work,selection.body,selection.range]);
+const chatKey='srChat22';
+function coachData(){
+ const end=today(),recent=selection.range==='last',start=recent?'':addDays(end,1-Number(selection.range));
+ const inPeriod=x=>x.date>=start&&x.date<=end;
+ const all=selection.work?workouts().filter(inPeriod):[];
+ const ws=recent?all.slice(-12):all;
+ const draft=S.draft||lsGet('draft');
+ const active=selection.work&&draft&&inPeriod(draft)&&!draft.edit?draft:null;
+ const ms=selection.body?measures().filter(inPeriod).slice(recent?-8:0):[];
+ const weights=selection.body?days().filter(d=>inPeriod(d)&&num(d.weight)>0).slice(recent?-28:0).map(d=>[d.date,num(d.weight)]):[];
+ const pack=w=>({дата:w.date,тип:DAYS[w.dayKey]?.n||w.dayKey,минут:num(w.watch?.dur),упражнения:w.exercises.map(e=>{
+  const ex=EX[e.id]||{};
+  const sets=e.sets.filter(s=>num(s.r)>0).map(s=>[num(s.w),num(s.r),s.rir===''?null:s.rir]);
+  return [String(ex.n||e.name||e.id).slice(0,100),ex.t?'сек':'повт',e.rir,sets,progress(e,w.ready).прибавка];
+ })});
+ const data={сегодня:end,период:recent?'последние записи':start+' — '+end};
+ if(selection.body){
+  data['замеры: дата, талия, пупок, ягодицы, бедро (см)']=ms.map(m=>[m.date,num(m.waist),num(m.navel),num(m.glutes),num(m.thigh)]);
+  data['вес: дата, кг']=weights;
+ }
+ if(selection.work){
+  data.формат='Упражнение: название, единица, план RIR, подходы [кг, повторы или секунды, факт RIR], разрешена ли прибавка. Пустые подходы не выполнены.';
+  if(active)data.черновик=pack(active);
+  data.тренировки=ws.map(pack);
+  const weekly={};
+  for(const w of ws){
+   const key=monday(w.date),row=weekly[key]||={занятий:0,подходов:0,ягодицы_прямые:0,ягодицы_условные:0};
+   row.занятий++;
+   for(const e of w.exercises){const n=e.sets.filter(s=>num(s.r)>0).length,k=EX[e.id]?.m?.glutes||0;
+    row.подходов+=n;row.ягодицы_прямые+=k===1?n:0;row.ягодицы_условные+=n*k}
+  }
+  data.недели_с_понедельника_только_по_выборке=weekly;
+ }
+ const parts=[];
+ if(selection.work)parts.push(`Тренировок: ${ws.length}${active?' + текущая':''}`);
+ if(selection.body)parts.push(`Замеров: ${ms.length} · Взвешиваний: ${weights.length}`);
+ const dates=[...ws,...ms].map(x=>x.date).concat(weights.map(x=>x[0])).sort();
+ return {data,label:parts.join(' · ')||'Без дневника',dates:dates.length?dates[0]+' — '+dates.at(-1):''};
+}
+function makeMessage(q){
+ const {data}=coachData();
+ const history=chat.filter(m=>m.scope===scope()).slice(-3);
+ const intro=`Отвечай по-русски. Цель: ${goal().mode}. Используй приложенные записи, не проси их повторно. Нет записей — не выдумывай. Не считай неполные недели полными. `;
+ const build=()=>intro+'Дневник: '+JSON.stringify(data)+'\nДиалог: '+JSON.stringify(history.map(m=>[m.q,m.a]))+'\nВопрос: '+q;
+ let prompt=build();
+ while(prompt.length>24000&&history.length){history.shift();prompt=build()}
+ if(prompt.length>24000)throw Error('Данные не помещаются. Выбери более короткий период или сократи вопрос. Запрос не отправлен.');
+ return prompt;
+}
+function vCoach(){
+ const title='<div class="head"><h1>Тренер</h1><span class="muted">Qwen 4 · 2.2</span></div>';
+ if(!connection())return title+`<section class="sec"><h2>Вход через Google Apps Script</h2>
+ <label class="f">Адрес твоего скрипта<input type="url" id="endpoint" value="${esc(lsGet('srGoogleUrl'))}" placeholder="https://script.google.com/…/exec"></label>
+ <label class="f">Пароль тренера<input type="password" id="pass" autocomplete="current-password" placeholder="COACH_PASSWORD, не ключ API"></label>
+ <label class="chip"><input id="remember" type="checkbox">Запомнить на этом устройстве</label>
+ <div class="muted">Только для личного телефона. В этом браузере можно будет пользоваться тренером без пароля. Чат и черновик сохраняются на устройстве.</div>
+ <button class="primary" id="connect">Подключить</button><div id="coachError" role="status">${esc(coachError)}</div></section>`;
+ return title+`<section class="sec"><div class="row"><button id="clearChat" class="ghost" ${busy?'disabled':''}>Очистить чат</button><button id="disconnect" class="ghost">Выйти и забыть пароль</button></div>
+ <div class="muted">${lsGet('srRemember22')?'Вход сохранён на этом устройстве.':'Вход до перезагрузки.'} Чат хранится здесь: последние 40 ответов. ИИ может ошибаться.</div>
+ <div id="messages" style="max-height:48dvh;overflow:auto;overflow-wrap:anywhere" class="plain">${chat.map(m=>`<div class="ask"><b>Ты</b><p>${esc(m.q)}</p></div><div class="ai"><b>Тренер</b>${md(m.a)}</div>`).join('')}</div>
+ <div class="eyebrow">К вопросу приложу</div><div class="chips">${[['work','Тренировки'],['body','Замеры и вес']].map(([k,v])=>`<label class="chip"><input type="checkbox" data-share="${k}" ${selection[k]?'checked':''}>${v}</label>`).join('')}</div>
+ <select id="period" aria-label="Период данных">${options([['last','Последние 12 тренировок и 8 замеров'],['7','7 дней'],['21','3 недели'],['30','30 дней']],selection.range)}</select>
+ <div id="counts" aria-live="polite"></div><textarea id="message" maxlength="3000" rows="3" placeholder="Например: как менялись нагрузка и обхваты?">${esc(draftQuestion)}</textarea>
+ <div class="muted" style="font-size:12px">В Google и NeuralDeep уйдут вопрос, цель, выбранные данные и до 3 пар сообщений с теми же настройками. Без препаратов, цикла и заметок из дневника.</div>
+ <details id="peek"><summary>Что будет отправлено</summary><pre id="payload"></pre></details>
+ <div id="coachError" role="alert">${esc(coachError)}</div><button class="primary" id="send" ${busy?'disabled':''}>${busy?'Жду ответ…':'Отправить'}</button></section>`;
+}
 bind.coach=()=>{
  if(!connection()){
-  const b=$('#connect');b.textContent='Проверить подключение к Google';
-  $('#endpoint').value=lsGet('srGoogleUrl')||'';
-  $('#endpoint').placeholder='Адрес своего скрипта Google …/exec';
-  $('#pass').placeholder='COACH_PASSWORD, не ключ API';
+  const b=$('#connect');
   b.onclick=async()=>{
-   const url=$('#endpoint').value.trim(),pass=$('#pass').value;
-   if(pass.length<32)return toast('Нужен отдельный пароль от 32 символов');
+   const url=$('#endpoint').value.trim(),pass=$('#pass').value,remember=$('#remember').checked;
+   if(pass.length<32){$('#coachError').textContent='Нужен отдельный пароль от 32 символов';return}
    b.disabled=true;b.textContent='Проверяю…';
    try{
     const result=await googleRequest(url,pass,{action:'ping'});
     if(!result.ok)throw Error('Проверь версию скрипта');
-    if(!b.isConnected)return;
-    lsSet('srGoogleUrl',url);coachUrl=url;coachPass=pass;S.sample=askCoach;render();toast('Скрипт Google подключён');
-   }catch(e){toast(e.message)}finally{b.disabled=false;b.textContent='Проверить подключение к Google'}
+    coachError='';
+    if(lsGet('srGoogleUrl')!==url){chat=[];draftQuestion='';lsSet(chatKey,[]);lsSet('srQuestion22','')}
+    lsSet('srGoogleUrl',url);lsSet('srRemember22',false);
+    if(remember){try{await rememberCoach(url,pass);lsSet('srRemember22',true)}catch{coachError='Вход выполнен, но браузер не разрешил сохранить его.'}}
+    else await vault('delete').catch(()=>{});
+    coachUrl=url;coachPass=pass;S.sample=askCoach;if(S.tab==='coach')render();toast('Тренер подключён');
+   }catch(e){if(b.isConnected)$('#coachError').textContent=e.message}finally{b.disabled=false;b.textContent='Подключить'}
   };return;
  }
- $('#disconnect').onclick=()=>{coachPass='';coachUrl='';chat=[];S.sample=null;render()};
+ const messages=$('#messages');messages.scrollTop=messages.scrollHeight;
+ $('#disconnect').onclick=async()=>{
+  coachPass='';coachUrl='';coachError='';S.sample=null;chat=chat.slice();busy=false;lsSet('srRemember22',false);
+  render();try{await vault('delete')}catch{toast('Не удалось удалить запись входа в браузере')}
+ };
+ $('#clearChat').onclick=()=>{if(confirm('Удалить переписку и черновик?')){chat=[];draftQuestion='';coachError='';lsSet(chatKey,[]);lsSet('srQuestion22','');render()}};
+ const update=()=>{
+  const info=coachData();$('#counts').textContent=[info.label,info.dates].filter(Boolean).join(' · ');
+  if($('#peek').open){try{$('#payload').textContent=makeMessage(draftQuestion.trim())}catch(e){$('#payload').textContent=e.message}}
+ };
+ update();$('#peek').ontoggle=update;
+ document.querySelectorAll('[data-share]').forEach(el=>el.onchange=()=>{selection[el.dataset.share]=el.checked;lsSet('srContext22',selection);update()});
+ $('#period').onchange=e=>{selection.range=e.target.value;lsSet('srContext22',selection);update()};
+ $('#message').oninput=e=>{draftQuestion=e.target.value;lsSet('srQuestion22',draftQuestion);if($('#peek').open)update()};
  $('#send').onclick=async()=>{
- const q=$('#message').value.trim();if(!q||busy)return;
- const ctx=$('#context').checked?[S.draft,...workouts().slice(-3)].filter(Boolean).map(w=>({date:w.date,exercises:w.exercises.map(e=>[EX[e.id]?.n,setsStr(e.sets),progress(e,w.ready)])})):[];
- const history=chat;busy=true;$('#send').disabled=true;$('#send').textContent='Жду ответ…';
- try{const r=await askCoach(`Ответь по-русски как тренер по силовой подготовке. Цель: ${goal().mode}. Данные: ${JSON.stringify(ctx)}. Диалог: ${JSON.stringify(chat.slice(-6))}. Вопрос: ${q}`);if(history===chat){chat.push('Ты: '+q,'Тренер: '+r.text);if($('#message'))$('#message').value=''}}catch(e){toast(e.message)}finally{busy=false;if(S.tab==='coach'){const value=$('#message')?.value;render();if(value&&$('#message'))$('#message').value=value;scrollTo(0,document.body.scrollHeight)}}
+  const raw=draftQuestion,q=raw.trim(),history=chat,tag=scope();if(!q||busy)return;
+  busy=true;coachError='';$('#coachError').textContent='';$('#send').disabled=true;$('#send').textContent='Жду ответ…';
+  try{
+   const r=await askCoach(makeMessage(q));if(history!==chat)return;
+   chat.push({q,a:r.text,scope:tag});if(chat.length>40)chat.shift();lsSet(chatKey,chat);
+   if(draftQuestion===raw){draftQuestion='';lsSet('srQuestion22','')}
+  }catch(e){if(history===chat)coachError=e.message}
+  finally{if(history===chat){busy=false;if(S.tab==='coach')render();else toast(coachError||'Тренер ответил')}}
  };
 };
-
-route();boot();
+route();restoreCoach().finally(boot);
 })();
 </script>
 
