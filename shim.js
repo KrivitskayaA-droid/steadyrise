@@ -3,7 +3,7 @@
   "use strict";
   var KEY = "dnevnik_db_v1";
   var listeners = [];
-  function load(){ try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch(e){ return {}; } }
+  function load(){ const data=JSON.parse(localStorage.getItem(KEY)??"{}");if(!data||typeof data!=="object"||Array.isArray(data))throw Error("Ошибка базы. Не очищай данные браузера");return data; }
   function store(m){
     try { localStorage.setItem(KEY, JSON.stringify(m)); }
     catch(e){ var err = new Error("storage full"); err.code = "quota_exceeded"; throw err; }
@@ -35,7 +35,7 @@
     collection: function(){
       return {
         doc: docRef,
-        onSnapshot: function(cb){ listeners.push(cb); setTimeout(function(){ cb(snapshot(load())); }, 0); return function(){}; }
+        onSnapshot: function(cb,fail){ listeners.push(cb); setTimeout(function(){ try{cb(snapshot(load()))}catch(err){fail(err)} }, 0); return function(){}; }
       };
     }
   };
@@ -50,6 +50,7 @@
   var user = { id: function(){ return Promise.resolve("local"); } };
 
   window.DNEVNIK = {
+    commit: function(batch){store(Object.assign(load(),batch));notify();},
     importDocs: function(obj, replace){
       if (!obj || typeof obj !== "object" || Array.isArray(obj)) throw new Error("bad file");
       var m = replace ? {} : load(); var n = 0;
@@ -76,7 +77,7 @@
 // Look: palette (plum | emerald) and mode (auto | light | dark)
 (function(){
   var KEY = "sr_look";
-  function get(){ try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch(e){ return {}; } }
+  function get(){ const data=JSON.parse(localStorage.getItem(KEY)??"{}");if(!data||typeof data!=="object"||Array.isArray(data))throw Error("Ошибка базы. Не очищай данные браузера");return data; }
   function apply(l){
     var r = document.documentElement;
     if (l.pal && l.pal !== "plum") r.setAttribute("data-pal", l.pal); else r.removeAttribute("data-pal");
