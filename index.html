@@ -269,27 +269,44 @@ function bestOf(sets,bw){
 }
 function setsStr(sets){return (sets||[]).filter(s=>num(s.r)).map(s=>{const w=num(s.w);return (w?r1(w)+"×":"")+num(s.r)+(s.rir!==""&&s.rir!=null?" ("+s.rir+")":"")}).join(", ")}
 function exHistory(exId,beforeKey){
-  return workouts().filter(w=>(w.date+(w.ts||""))<beforeKey).flatMap(w=>(w.exercises||[]).filter(e=>e.id===exId&&(e.sets||[]).some(s=>num(s.r))).map(e=>({date:w.date,sets:e.sets,comment:e.comment,answer:e.answer,lo:e.lo,hi:e.hi,next:e.next,nextW:e.nextW})));
+  return workouts().filter(w=>(w.date+(w.ts||""))<beforeKey).flatMap(w=>(w.exercises||[]).filter(e=>e.id===exId&&(e.sets||[]).some(s=>num(s.r))).map(e=>({date:w.date,sets:e.sets,comment:e.comment,answer:e.answer,lo:e.lo,hi:e.hi,next:e.next,nextW:e.nextW,nextSrc:e.nextSrc,rir:e.rir,planned:e.planned,ready:w.ready})));
 }
-function autoNext(e){
-  const ex=EX[e.id]||{m:{}};const ss=(e.sets||[]).filter(s=>num(s.r));if(!ss.length)return null;
-  const w=num((ss.find(s=>num(s.w)!=null)||{}).w),hi=num(e.hi),lo=num(e.lo);
-  const allTop=hi!=null&&ss.every(s=>num(s.r)>=hi);
-  if(ex.bw||w==null){const u=ex.t?"5 сек":"1 повтор";return {text:allTop?`Верх диапазона взят — усложни вариант или добавь ${u}`:`Цель: +${u} в каждом подходе${hi?` (до ${hi}${ex.t?" сек":""})`:""}`,w:null}}
-  const legs=["glutes","quads","hams"].some(k=>(ex.m||{})[k]===1);
+function progress(e,ready={}){
+  const ex=EX[e.id]||{},ss=e.sets||[],done=ss.filter(s=>num(s.r)>0);
+  const goal=String(e.rir??'').trim().match(/^(\d+)(?:\s*[-–—]\s*\d+)?$/);
+  const min=goal?Number(goal[1]):null, w=num(done[0]?.w);
+  const kg=!ex.bw&&!ex.t&&done.length>0&&done.every(s=>num(s.w)>0);
+  const ton=kg?Math.round(done.reduce((t,s)=>t+num(s.r)*num(s.w),0)*100)/100:null;
+  const res={тоннаж_кг:ton,минимум_RIR:min,прибавка:false};
+  const note=[e.answer,e.comment,...ss.map(s=>s.c)].join(' ');
+  if(ready?.pain==='pain'||/бол[ьиеть]|боль|больно|спазм/i.test(note))res.причина='Отмечена боль или дискомфорт. Автоприбавка отключена.';
+  else if([ready?.sleep,ready?.energy].some(v=>num(v)!=null&&num(v)<=2))res.причина='Низкая готовность: без автоприбавки.';
+  else if(!done.length||done.length<Math.max(e.planned||0,ss.length))res.причина='Заполнены не все подходы.';
+  else if(min==null||done.some(s=>!/^([0-3]|4\+?)$/.test(String(s.rir))))res.причина='Нет полной оценки RIR. Без автоприбавки.';
+  else if(done.some(s=>num(s.rir)<min))res.причина=`Остановись при RIR ${min} или раньше, даже если повторов будет меньше.`;
+  else if(!kg||done.some(s=>num(s.w)!==w))res.причина='Нет единого рабочего веса для расчёта прибавки.';
+  else if(!(num(e.hi)>0)||done.some(s=>num(s.r)<num(e.hi)))res.причина=`Верх диапазона ещё не достигнут во всех подходах. Сохраняй RIR ≥ ${min}.`;
+  else res.прибавка=true;
+  return res;
+}
+function autoNext(e,ready){
+  const ss=(e.sets||[]).filter(s=>num(s.r)>0);if(!ss.length)return null;
+  const ex=EX[e.id]||{},w=num(ss[0].w),result=progress(e,ready);
+  if(!result.прибавка)return {text:result.причина,w};
+  const legs=['glutes','quads','hams'].some(k=>ex.m?.[k]===1);
   const step=w<10?1:(legs&&w>=30)?5:2.5;
-  return allTop?{text:`Прибавь вес: ${r1(w+step)} кг × ${lo??""}–${hi}`,w:w+step}:{text:`Тот же вес ${r1(w)} кг, цель: +1 повтор в каждом подходе${hi?` (до ${hi})`:""}`,w};
+  return {text:`Можно прибавить до ${r1(w+step)} кг при RIR ≥ ${result.минимум_RIR}`,w:w+step};
 }
 function status(cur,prev,bw){
   const a=bestOf(cur,bw),b=bestOf(prev,bw);
   if(a==null)return null;if(b==null)return {k:"new",t:"впервые"};
   const d=(a-b)/b;if(d>0.01)return {k:"up",t:"прогресс"};if(d<-0.02)return {k:"down",t:"откат"};return {k:"flat",t:"на уровне"};
 }
-function weekVolume(mon){
+function weekVolume(mon,direct=false){
   const end=addDays(mon,6),vol={};Object.keys(MUSCLES).forEach(k=>vol[k]=0);
   for(const w of workouts()){if(w.date<mon||w.date>end)continue;
     for(const e of w.exercises||[]){const m=(EX[e.id]&&EX[e.id].m)||{};const n=(e.sets||[]).filter(s=>num(s.r)).length;
-      for(const k in m)vol[k]+=n*m[k]}}
+      for(const k in m)if(!direct||m[k]===1)vol[k]+=n*m[k]}}
   return vol;
 }
 
@@ -307,7 +324,7 @@ function workoutReport(w){
     sets.forEach((t,j)=>L.push("   "+(j+1)+") "+t));
     if(e.comment)L.push("   Комментарий: "+e.comment);
     if(e.answer)L.push("   Ответ на прошлый вопрос: "+e.answer);
-    if(e.next)L.push("   План на следующий раз: "+e.next);
+    const plan=e.nextSrc==="user"?e.next:autoNext(e,w.ready)?.text;if(plan)L.push("   План на следующий раз: "+plan);
   });
   return L.join("\n");
 }
@@ -439,10 +456,11 @@ bind.today=function(){
 function mkEx(id,n,lo,hi,rir,w){
   const ex=EX[id]||{m:{}};const h=exHistory(id,"9999");const last=h[h.length-1];
   const lw=last?((last.sets||[]).map(s=>num(s.w)).filter(x=>x!=null)[0]):null;
-  const ww=last&&num(last.nextW)!=null?num(last.nextW):(lw!=null?lw:(w??""));
   if(!n)n=last?(last.sets||[]).length||3:3;
-  let plan=null;if(last){plan=last.next||((autoNext({id,sets:last.sets,lo:last.lo??lo,hi:last.hi??hi})||{}).text)||null;if(plan)plan+=` (с ${fmtD(last.date)})`}
-  return {id,lo:lo||(ex.t?10:8),hi:hi||(ex.t?30:12),rir:rir||(ex.t?"—":"1–2"),sets:Array.from({length:n},()=>({w:ex.bw?"":ww,r:"",rir:"",c:""})),comment:"",answer:"",plan,next:""};
+  const rec=last&&(last.nextSrc==='user'?{w:last.nextW,text:last.next}:autoNext({...last,id,planned:Math.max(n,last.planned||0),hi:hi??last.hi,rir:rir??last.rir},last.ready));
+  const ww=num(rec?.w)??lw??w??'';
+  const plan=rec?.text?`${rec.text} (с ${fmtD(last.date)})`:null;
+  return {id,planned:n,lo:lo||(ex.t?10:8),hi:hi||(ex.t?30:12),rir:rir||(ex.t?"—":"1–2"),sets:Array.from({length:n},()=>({w:ex.bw?"":ww,r:"",rir:"",c:""})),comment:"",answer:"",plan,next:""};
 }
 function newDraft(dayKey,date){
   const D=DAYS[dayKey];
@@ -567,10 +585,10 @@ bind.workout=function(){
     const id=dr.edit||"w-"+dr.date+"-"+dr.ts;
     const doc={type:"workout",date:dr.date,ts:dr.ts,dayKey:dr.dayKey,ready:dr.ready||null,watch:Object.fromEntries(Object.entries(dr.watch).map(([k,v])=>[k,num(v)])),
       exercises:dr.exercises.map(e=>{
-        const o={id:e.id,lo:e.lo,hi:e.hi,rir:e.rir,comment:e.comment.trim(),answer:e.answer.trim(),sets:e.sets.map(s=>{const so={w:num(s.w),r:num(s.r),rir:s.rir};const c=String(s.c||"").trim();if(c)so.c=c;return so})};
+        const o={id:e.id,planned:e.planned||e.sets.length,lo:e.lo,hi:e.hi,rir:e.rir,comment:e.comment.trim(),answer:e.answer.trim(),sets:e.sets.map(s=>{const so={w:num(s.w),r:num(s.r),rir:s.rir};const c=String(s.c||"").trim();if(c)so.c=c;return so})};
         const un=(e.next||"").trim();
         if(un){const m=un.match(/(\d+(?:[.,]\d+)?)\s*кг/);o.next=un;o.nextW=m?num(m[1]):null;o.nextSrc="user"}
-        else{const a=autoNext(o);if(a){o.next=a.text;o.nextW=a.w;o.nextSrc="auto"}}
+        else{const a=autoNext(o,dr.ready);if(a){o.next=a.text;o.nextW=a.w;o.nextSrc="auto"}}
         return o})};
     if(!doc.exercises.some(e=>e.sets.some(s=>s.r))){toast("Внеси хотя бы один подход");return}
     $("#w_save").disabled=true;
@@ -590,39 +608,24 @@ bind.workout=function(){
 };
 function workoutSummary(id){
   const w=S.docs[id];const key=w.date+w.ts;
-  const prevSame=workouts().filter(x=>x.dayKey===w.dayKey&&(x.date+(x.ts||""))<key).pop();
-  const ex=(w.exercises||[]).filter(e=>e.sets.some(s=>s.r)).map(e=>{
-    const h=exHistory(e.id,key);const last=h[h.length-1];const bw=EX[e.id]&&EX[e.id].bw;
-    const st=status(e.sets,last&&last.sets,bw);
-    const top=e.sets.filter(s=>s.r).every(s=>s.r>=e.hi);
-    return {id:e.id,упражнение:EX[e.id]?EX[e.id].n:e.id,диапазон:e.lo+"–"+e.hi,целевой_RIR:e.rir,сегодня:setsStr(e.sets),прошлый_раз:last?setsStr(last.sets)+" ("+last.date+")":"нет",статус:st?st.t:"",верх_диапазона_во_всех_подходах:top,комментарий:[e.comment,...(e.sets||[]).map((s,j)=>s.c?"подход "+(j+1)+": "+s.c:"")].filter(Boolean).join("; "),прошлый_комментарий:last&&last.comment||"",ответ_на_вопрос:e.answer||""};
+  const ex=w.exercises.filter(e=>e.sets.some(s=>s.r>0)).map(e=>{
+    const last=exHistory(e.id,key).at(-1);
+    return {упражнение:EX[e.id]?.n||e.id,диапазон:[e.lo,e.hi],сегодня:setsStr(e.sets),расчёт:progress(e,w.ready),
+      прошлый_раз:last?setsStr(last.sets):null,прежний_тоннаж:last?progress({...last,id:e.id}).тоннаж_кг:null};
   });
-  const dd=dayDoc(w.date)||{},prevDay=dayDoc(addDays(w.date,-1))||{};
-  return {дата:w.date,тип:(DAYS[w.dayKey]||{}).n,день_цикла:cycleDay(w.date),препараты:medsList(),часы_сегодня:w.watch,часы_прошлый_раз_такой_же_тренировки:prevSame?prevSame.watch:null,готовность_перед_тренировкой:w.ready||null,сон_и_энергия:{сон:dd.sleep??prevDay.sleep??null,энергия:dd.energy??null,крепатура:dd.sore??null},упражнения:ex};
+  return {дата:w.date,тип:DAYS[w.dayKey]?.n,упражнения:ex};
 }
 async function workoutAI(id){
-  if(!S.sample){return}
+  if(!S.sample||workoutAI.pending)return;
   const data=workoutSummary(id);
-  const prompt=`Ты — внимательный тренер по силовым тренировкам. Пользовательница — женщина 30 лет, цель: ${goal().mode.toLowerCase()} мышц, приоритет спина и ягодицы. Двойная прогрессия: вес растёт, когда во всех подходах достигнут верх диапазона с целевым RIR. Пульс и нагрузка — данные с часов; для силовых это лишь фон, не оценивай по ним эффективность. Сравнивай только с прошлой тренировкой того же типа. Если готовность была низкой (сон или энергия 1–2, боль), меньшие веса — это осознанное облегчение, не откат: так и скажи. Цифры уже посчитаны — не пересчитывай и не придумывай новые.
-Напиши по-русски коротко (до 170 слов), заголовки через "### ":
-### Прогресс — где выросло.
-### Откат или застой — где просело и вероятная причина (сон, цикл, комментарии).
-### На следующий раз — 2–3 конкретные цели по весу и повторам.
-Если в комментарии есть боль, отдельно посоветуй снизить нагрузку в этом упражнении и при повторении обратиться к врачу.
-Данные: ${JSON.stringify(data)}`;
-  try{const r=await S.sample(prompt,{modelTier:"default",cache:false});await S.col.doc(id).update({ai:r.text});toast("Разбор готов — открой тренировку в истории")}
-  catch(e){if(e&&e.code!=="not_granted")toast("Разбор не получился: "+(e.message||e.code));return}
+  const prompt=`Цель: ${goal().mode}. Разбери тренировку до 170 слов: что изменилось, достаточно ли данных, что проверить. Не назначай веса и не меняй план. Данные: ${JSON.stringify(data)}`;
+  workoutAI.pending=true;
   try{
-    const recs=await S.sample.json(`Ты тренер. Для каждого упражнения из данных дай план на следующий раз. Верни только JSON-массив объектов {"id": строка из данных, "weight": число кг или null, "text": по-русски до 12 слов — вес × повторы и одна короткая подсказка}. Правила: двойная прогрессия (вес растёт, только когда во всех подходах взят верх диапазона с целевым RIR); если в комментарии боль, спазм или поплыла техника — не прибавляй, предложи облегчить; если готовность была низкой — не считай это откатом. Не придумывай упражнений, которых нет в данных.
-Данные: ${JSON.stringify(data)}`,{modelTier:"default",cache:false});
-    if(!Array.isArray(recs))return;
-    const w=S.docs[id];if(!w)return;
-    const ex=(w.exercises||[]).map(e=>{if(e.nextSrc==="user")return e;const r=recs.find(x=>x&&x.id===e.id);if(!r||!r.text)return e;return Object.assign({},e,{next:String(r.text).slice(0,160),nextW:e.nextW??null,nextSrc:"ai"})});
-    await S.col.doc(id).update({exercises:ex});
-  }catch(e){}
+    const r=await S.sample(prompt);
+    if(!S.docs[id]||JSON.stringify(data)!==JSON.stringify(workoutSummary(id)))return toast('Запись изменилась. Запроси разбор заново.');
+    await S.col.doc(id).update({ai:r.text});toast('Разбор готов — открой тренировку в истории');
+  }catch(e){if(e.code!=='not_granted')toast('Не получилось: '+e.message)}finally{workoutAI.pending=false}
 }
-
-// ---------- ЗАМЕРЫ ----------
 function vMeasure(){
   const ms=measures(),g=goal(),last=ms[ms.length-1],first=ms[0];
   const ds=days().filter(d=>num(d.weight)!=null).slice(-70);
@@ -699,11 +702,11 @@ function weekData(mon){
   for(const w of ws){const key=w.date+(w.ts||"");
     for(const e of w.exercises||[]){if(!e.sets.some(s=>num(s.r)))continue;const h=exHistory(e.id,key);const last=h[h.length-1];
       const st=status(e.sets,last&&last.sets,EX[e.id]&&EX[e.id].bw);
-      exRows.push({date:w.date,id:e.id,name:EX[e.id]?EX[e.id].n:e.id,now:setsStr(e.sets),prev:last?setsStr(last.sets):"",st,comment:e.comment,answer:e.answer,hint:e.sets.filter(s=>num(s.r)).every(s=>num(s.r)>=e.hi)&&!(EX[e.id]&&EX[e.id].bw)})}}
+      exRows.push({date:w.date,id:e.id,name:EX[e.id]?EX[e.id].n:e.id,now:setsStr(e.sets),prev:last?setsStr(last.sets):"",st,comment:e.comment,answer:e.answer,hint:progress(e,w.ready).прибавка,check:progress(e,w.ready)})}}
   const ms=measures();const mNow=ms.filter(m=>m.date>=mon&&m.date<=end).pop();const mPrev=ms.filter(m=>m.date<mon).pop();
   const meds=medsList(),adh={};meds.forEach(m=>adh[m]=dd.filter(d=>d.meds&&d.meds[m]).length);
   const cds=dd.map(d=>cycleDay(d.date)).filter(Boolean);
-  return {mon,end,g,dd,wk,pw,ws,exRows,vol:weekVolume(mon),mNow,mPrev,adh,
+  return {mon,end,g,dd,wk,pw,ws,exRows,vol:weekVolume(mon),direct:weekVolume(mon,true),mNow,mPrev,adh,
     kcal:avg(dd.map(d=>num(d.kcal))),p:avg(dd.map(d=>num(d.p))),f:avg(dd.map(d=>num(d.f))),c:avg(dd.map(d=>num(d.c))),nFood:dd.filter(d=>num(d.kcal)!=null).length,
     surp:avg(dd.map(surplus)),surpSum:dd.map(surplus).filter(x=>x!=null).reduce((a,b)=>a+b,0),steps:avg(dd.map(d=>num(d.steps))),
     perDay:dd.filter(d=>num(d.kcal)!=null||num(d.steps)!=null).map(d=>({date:d.date,steps:num(d.steps),kcal:num(d.kcal),s:surplus(d),me:macroEval(num(d.p),num(d.f),num(d.c),refWeight(d.date))})),
@@ -713,7 +716,7 @@ function weekData(mon){
 function vReport(){
   const W=weekData(S.week),g=W.g;const dW=(W.wk.avg!=null&&W.pw.avg!=null)?W.wk.avg-W.pw.avg:null;
   const saved=S.docs["r-"+S.week];
-  const volRows=Object.keys(MUSCLES).map(k=>{const v=W.vol[k];const pct=Math.min(100,v/25*100);return `<tr><td>${MUSCLES[k]}${PRIORITY.includes(k)?' <span class="pill new">приоритет</span>':""}</td><td class="r num">${r1(v)}</td><td style="width:42%"><div class="bar"><span class="band" style="left:40%;width:40%"></span><i style="width:${pct}%;${v<10?"background:var(--flat)":v>20?"background:var(--down)":""}"></i></div></td></tr>`}).join("");
+  const volRows=Object.keys(MUSCLES).map(k=>{const v=W.vol[k];const pct=Math.min(100,v/25*100);return `<tr><td>${MUSCLES[k]}${PRIORITY.includes(k)?' <span class="pill new">приоритет</span>':""}</td><td class="r num">${W.direct[k]} / ${r1(v)}</td><td style="width:42%"><div class="bar"><span class="band" style="left:40%;width:40%"></span><i style="width:${pct}%;${v<10?"background:var(--flat)":v>20?"background:var(--down)":""}"></i></div></td></tr>`}).join("");
   const nCount=W.dd.length;
   return `<div class="head"><div><div class="eyebrow">Неделя</div><h1>${fmtD(W.mon)} – ${fmtD(W.end)}</h1></div>
   <div class="row"><button class="ghost" id="wPrev" aria-label="Прошлая неделя">‹ пред.</button><button class="ghost" id="wNext" aria-label="Следующая неделя">след. ›</button></div></div>
@@ -741,9 +744,9 @@ function vReport(){
    <div class="muted" style="font-size:12px">Профицит = съеденное − поддержка. Поддержка — средняя за неделю, тренировки уже размазаны по всем дням; ±1000 шагов ≈ ±33 ккал. Важен недельный итог, а не отдельный день. Нормы: белок 1,6–2,2 г/кг, жиры от 0,8 г/кг, углеводы 3–6 г/кг. Поддержку уточняй во вкладке «Цель» по реальному весу.</div>
   </section>
 
-  <section class="sec"><h2>Упражнения</h2>${W.exRows.length?`<div class="tw"><table><thead><tr><th>Упражнение</th><th>Сейчас</th><th></th></tr></thead><tbody>${W.exRows.map(r=>`<tr><td>${esc(r.name)}<div class="muted" style="font-size:12px">${fmtD(r.date)}${r.prev?" · было "+esc(r.prev):""}</div>${r.comment?`<div style="font-size:12px">«${esc(r.comment)}»</div>`:""}</td><td class="num" style="font-size:13px">${esc(r.now)}${r.hint?'<div><span class="pill up">пора прибавить вес</span></div>':""}</td><td>${r.st?`<span class="pill ${r.st.k}">${r.st.t}</span>`:""}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">За эту неделю тренировок нет.</div>`}</section>
+  <section class="sec"><h2>Упражнения</h2>${W.exRows.length?`<div class="tw"><table><thead><tr><th>Упражнение</th><th>Сейчас</th><th></th></tr></thead><tbody>${W.exRows.map(r=>`<tr><td>${esc(r.name)}<div class="muted" style="font-size:12px">${fmtD(r.date)}${r.prev?" · было "+esc(r.prev):""}</div>${r.comment?`<div style="font-size:12px">«${esc(r.comment)}»</div>`:""}</td><td class="num" style="font-size:13px">${esc(r.now)}${r.hint?'<div><span class="pill up">выполнены условия прибавки</span></div>':""}</td><td>${r.st?`<span class="pill ${r.st.k}">${r.st.t}</span>`:""}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">За эту неделю тренировок нет.</div>`}</section>
 
-  <section class="sec"><h2>Подходы на мышцы</h2><div class="muted" style="font-size:12px">1 подход — основная мышца, 0,5 — помощница. Пунктир — диапазон 10–20.</div><div class="tw"><table><tbody>${volRows}</tbody></table></div></section>
+  <section class="sec"><h2>Подходы на мышцы</h2><div class="muted" style="font-size:12px">Прямые / всего с учётом косвенных. Основная мышца — 1, помощница — 0,5. Пунктир — диапазон 10–20.</div><div class="tw"><table><tbody>${volRows}</tbody></table></div></section>
 
   <section class="sec"><h2>Восстановление и препараты</h2>
    <div class="grid4"><div class="stat"><b>${r1(W.sleep)}</b><span>сон, из 5</span></div><div class="stat"><b>${r1(W.energy)}</b><span>энергия</span></div><div class="stat"><b>${r1(W.sore)}</b><span>крепатура</span></div><div class="stat"><b>${W.ws.length}</b><span>тренировок</span></div></div>
@@ -761,8 +764,8 @@ function weekPayload(week){
     const data={неделя:W.mon+" — "+W.end,цель:{режим:g.mode,ккал:g.kcal,белок:g.p,жиры:g.f,углеводы:g.c,темп_кг_в_неделю:[g.rateLo,g.rateHi],талия_старт:g.waistStart,талия_порог:g.waistMax,целевой_вес:[g.wLo,g.wHi],до:g.until,заметка:g.note},
       вес:{средний:W.wk.avg,взвешиваний:W.wk.n,прошлая_неделя:W.pw.avg},питание:{ккал:W.kcal,б:W.p,ж:W.f,у:W.c,дней_записано:W.nFood,поддержка_средняя:avg(W.dd.map(maintFor)),профицит_в_день:W.surp,профицит_за_неделю:W.surpSum,шаги_в_день:W.steps,бжу_оценка:macroEval(W.p,W.f,W.c,W.wk.avg||refWeight(W.end)).map(m=>m.l+" "+(Math.round(m.x*10)/10)+" г/кг: "+m.t)},
       замер:W.mNow||null,прошлый_замер:W.mPrev||null,дни_цикла:W.cycle,препараты_приём_дней:W.adh,сон:W.sleep,энергия:W.energy,крепатура:W.sore,
-      тренировки:W.ws.map(w=>({дата:w.date,тип:(DAYS[w.dayKey]||{}).n,часы:w.watch})),упражнения:W.exRows.map(r=>({упр:r.name,дата:r.date,сейчас:r.now,было:r.prev,статус:r.st&&r.st.t,пора_прибавить_вес:r.hint,комментарий:r.comment,ответ:r.answer})),
-      подходы_на_мышцы:Object.fromEntries(Object.keys(MUSCLES).map(k=>[MUSCLES[k],W.vol[k]])),заметки:W.notes};
+      тренировки:W.ws.map(w=>({дата:w.date,тип:(DAYS[w.dayKey]||{}).n,часы:w.watch})),упражнения:W.exRows.map(r=>({упр:r.name,дата:r.date,сейчас:r.now,было:r.prev,статус:r.st&&r.st.t,расчёт:r.check,комментарий:r.comment,ответ:r.answer})),
+      подходы_на_мышцы:Object.fromEntries(Object.keys(MUSCLES).map(k=>[MUSCLES[k],{прямые:W.direct[k],условные_всего:W.vol[k]}])),заметки:W.notes};
     return data;
 }
 function weekReport(week){
@@ -777,18 +780,13 @@ bind.report=function(){
   const b=$("#r_ai");if(!b)return;
   b.onclick=async()=>{
     if(S.busy)return;S.busy=true;b.disabled=true;b.textContent="Составляю…";
-    const data=weekPayload(S.week);
-    const prompt=`Ты — тренер и нутрициолог, опирающийся на современные данные. Пользовательница: женщина 30 лет, рост 176 см, тренирует спину и ягодицы, медленный набор мышц, жир склонен откладываться на животе (поэтому талия — главный контроль). Талия — самое узкое место; обхват по пупку сильнее зависит от отёков и фазы цикла, не делай выводов по одному его изменению. Вес колеблется от воды, креатина и цикла — суди по средним за неделю и по талии. Цифры уже посчитаны — не пересчитывай, не придумывай отсутствующие данные; если данных мало, так и скажи.
-Напиши по-русски, до 250 слов, заголовки через "### ":
-### Прогресс
-### Откат и застой (с вероятными причинами: сон, цикл, питание, комментарии)
-### Вес, талия, питание (на верном ли темпе; если нужно — поправка ккал на ±100–150)
-### Объём по мышцам (только если есть заметный недобор или перебор)
-### 3 действия на следующую неделю
-Данные: ${JSON.stringify(data)}`;
+    const week=S.week,full=weekPayload(week);
+    const data={неделя:week,цель:full.цель.режим,подходы:full.подходы_на_мышцы,
+      упражнения:full.упражнения.map(({упр,дата,сейчас,было,расчёт})=>({упр,дата,сейчас,было,расчёт}))};
+    const prompt=`Разбери тренировки недели до 250 слов. Не назначай вес. Сравни сопоставимые записи, раздели прямые подходы и условный итог. Что проверить дальше? ${JSON.stringify(data)}`;
     const live=$("#r_live");
     try{const r=await S.sample(prompt,{modelTier:"default",cache:false,onText:({text})=>{live.innerHTML='<div class="ai">'+md(text)+'</div>'}});
-      await put("r-"+S.week,{type:"report",week:S.week,text:r.text,at:new Date().toLocaleString("ru-RU",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})});
+      await put("r-"+week,{type:"report",week:week,text:r.text,at:new Date().toLocaleString("ru-RU",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})});
     }catch(e){if(e&&e.code==="rate_limited")toast("Слишком часто, попробуй через минуту");else if(!(e&&e.code==="not_granted"))toast("Не получилось: "+(e&&(e.message||e.code)))}
     S.busy=false;render();
   };
@@ -928,27 +926,53 @@ function bindEditor(dr,save){
  $('#w_add').onclick=()=>picker(id=>{a.push(mkEx(id));save();render();$(`[data-block="${a.length-1}"]`).scrollIntoView()});
 }
 let coachPass='',chat=[],busy=false;
-const connection=()=>coachPass&&lsGet('srEndpoint');
+let coachUrl='';
+const connection=()=>coachPass&&coachUrl;
+async function googleRequest(url,password,fields){
+ if(!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url))throw Error('Нужен адрес Google Apps Script с окончанием /exec');
+ const r=await fetch(url,{method:'POST',credentials:'omit',referrerPolicy:'no-referrer',redirect:'follow',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({...fields,password}),signal:AbortSignal.timeout(100000)});
+ if(!r.ok)throw Error('Google: HTTP '+r.status);
+ const data=await r.json().catch(()=>{throw Error('Проверь адрес и доступ к веб-приложению Google.')});
+ if(data.error)throw Error(data.error);
+ return data;
+}
 async function askCoach(prompt){
  const url=connection(),pass=coachPass;
  if(!url)throw Error('Подключи тренера');
  const approved=await new Promise(resolve=>{
- const d=modal(`<h2>Отправить в GigaChat?</h2><div class="muted">Через ${esc(new URL(url).host)}. Проверь текст: он может содержать личные данные.</div><pre>${esc(prompt)}</pre><form method="dialog" class="row"><button value="cancel">Отмена</button><button value="yes" class="primary">Отправить</button></form>`);
+ const d=modal(`<h2>Отправить в NeuralDeep через Google?</h2><div class="muted">Проверь текст: он может содержать личные данные.</div><pre>${esc(prompt)}</pre><form method="dialog" class="row"><button value="cancel">Отмена</button><button value="yes" class="primary">Отправить</button></form>`);
  d.addEventListener('close',()=>resolve(d.returnValue==='yes'))});
  if(!approved)throw Object.assign(Error('Отменено'),{code:'not_granted'});
- const r=await fetch(url,{method:'POST',redirect:'error',headers:{'Content-Type':'application/json',Authorization:'Bearer '+pass},body:JSON.stringify({prompt}),signal:AbortSignal.timeout(90000)});
- if(!r.ok)throw Error(r.status===401?'Проверь пароль сервера':'Сервер не ответил: '+r.status);
- const data=await r.json();if(!data.text)throw Error('Пустой ответ');return data;
+ if(prompt.length>24000)throw Error('Слишком много данных. Сократи вопрос или отключи историю.');
+ const notice=document.createElement('div');notice.className='toast';notice.setAttribute('role','status');notice.textContent='Qwen готовит ответ…';document.body.append(notice);
+ try{
+ const data=await googleRequest(url,pass,{prompt});if(!data.text)throw Error('Пустой ответ');return data;
+ }finally{notice.remove()}
 }
-askCoach.json=async p=>JSON.parse((await askCoach(p)).text.replace(/```(?:json)?/gi,'').trim());
-function vCoach(){return `<div class="head"><h1>Тренер</h1></div><section class="sec"><h2>GigaChat 3 Ultra</h2><div class="muted">ИИ может ошибаться. Это не медицинская консультация. История чата хранится до перезагрузки.</div>
- ${connection()?`<button id="disconnect">Отключить и очистить чат</button>${chat.map(m=>`<div class="ask">${md(m)}</div>`).join('')}<textarea id="message" placeholder="Что изменить на следующей тренировке?" maxlength="3000"></textarea><label class="chip"><input type="checkbox" id="context">Приложить текущую и 3 последние тренировки</label><button class="primary" id="send" ${busy?'disabled':''}>${busy?'Жду ответ…':'Проверить и отправить'}</button>`:`<p>Подключи личный сервер. Ключ Сбера в приложение вводить не нужно. Пароль действует в этой вкладке до перезагрузки.</p><label>Адрес сервера<input type="url" id="endpoint" placeholder="https://…" value="${esc(lsGet('srEndpoint'))}"></label><label>Пароль сервера<input type="password" id="pass"></label><button class="primary" id="connect">Настроить</button>`}</section>`}
+function vCoach(){return `<div class="head"><h1>Тренер</h1></div><section class="sec"><h2>Qwen 4 · NeuralDeep</h2><div class="muted">ИИ может ошибаться. Это не медицинская консультация. История чата хранится до перезагрузки.</div>
+ ${connection()?`<button id="disconnect">Отключить и очистить чат</button>${chat.map(m=>`<div class="ask">${md(m)}</div>`).join('')}<textarea id="message" placeholder="Что изменить на следующей тренировке?" maxlength="3000"></textarea><label class="chip"><input type="checkbox" id="context">Приложить текущую и 3 последние тренировки</label><button class="primary" id="send" ${busy?'disabled':''}>${busy?'Жду ответ…':'Проверить и отправить'}</button>`:`<p>Подключи личный сервер. Ключ NeuralDeep в приложение вводить не нужно. Пароль действует в этой вкладке до перезагрузки.</p><label>Адрес сервера<input type="url" id="endpoint" placeholder="https://…" value="${esc(lsGet('srQwenEndpoint'))}"></label><label>Пароль сервера<input type="password" id="pass"></label><button class="primary" id="connect">Настроить</button>`}</section>`}
 bind.coach=()=>{
- if(!connection()){$('#connect').onclick=()=>{try{const u=new URL($('#endpoint').value);if(u.protocol!=='https:'||u.username||u.password||$('#pass').value.length<24)throw Error();lsSet('srEndpoint',u.href);coachPass=$('#pass').value;S.sample=askCoach;render()}catch{toast('Нужны HTTPS и пароль от 24 символов')}};return}
- $('#disconnect').onclick=()=>{coachPass='';chat=[];S.sample=null;render()};
+ if(!connection()){
+  const b=$('#connect');b.textContent='Проверить подключение к Google';
+  $('#endpoint').value=lsGet('srGoogleUrl')||'';
+  $('#endpoint').placeholder='Адрес своего скрипта Google …/exec';
+  $('#pass').placeholder='COACH_PASSWORD, не ключ API';
+  b.onclick=async()=>{
+   const url=$('#endpoint').value.trim(),pass=$('#pass').value;
+   if(pass.length<32)return toast('Нужен отдельный пароль от 32 символов');
+   b.disabled=true;b.textContent='Проверяю…';
+   try{
+    const result=await googleRequest(url,pass,{action:'ping'});
+    if(!result.ok)throw Error('Проверь версию скрипта');
+    if(!b.isConnected)return;
+    lsSet('srGoogleUrl',url);coachUrl=url;coachPass=pass;S.sample=askCoach;render();toast('Скрипт Google подключён');
+   }catch(e){toast(e.message)}finally{b.disabled=false;b.textContent='Проверить подключение к Google'}
+  };return;
+ }
+ $('#disconnect').onclick=()=>{coachPass='';coachUrl='';chat=[];S.sample=null;render()};
  $('#send').onclick=async()=>{
  const q=$('#message').value.trim();if(!q||busy)return;
- const ctx=$('#context').checked?[S.draft,...workouts().slice(-3)].filter(Boolean).map(w=>({date:w.date,exercises:w.exercises.map(e=>[EX[e.id]?.n,setsStr(e.sets)])})):[];
+ const ctx=$('#context').checked?[S.draft,...workouts().slice(-3)].filter(Boolean).map(w=>({date:w.date,exercises:w.exercises.map(e=>[EX[e.id]?.n,setsStr(e.sets),progress(e,w.ready)])})):[];
  const history=chat;busy=true;$('#send').disabled=true;$('#send').textContent='Жду ответ…';
  try{const r=await askCoach(`Ответь по-русски как тренер по силовой подготовке. Цель: ${goal().mode}. Данные: ${JSON.stringify(ctx)}. Диалог: ${JSON.stringify(chat.slice(-6))}. Вопрос: ${q}`);if(history===chat){chat.push('Ты: '+q,'Тренер: '+r.text);if($('#message'))$('#message').value=''}}catch(e){toast(e.message)}finally{busy=false;if(S.tab==='coach'){const value=$('#message')?.value;render();if(value&&$('#message'))$('#message').value=value;scrollTo(0,document.body.scrollHeight)}}
  };
