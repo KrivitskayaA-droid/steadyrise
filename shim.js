@@ -83,7 +83,7 @@
     r.dataset.pal=l.pal||"emerald";
     var dark = l.mode === "dark" || (l.mode !== "light" && window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);
     r.dataset.theme=dark?'dark':'light';
-    var c=dark?'#183a39':'#d2ede4';
+    var c=r.dataset.pal==='plum'?(dark?'#39243e':'#f3dfe9'):(dark?'#183a39':'#d2ede4');
     var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", c);
   }
   window.SR_LOOK = {
