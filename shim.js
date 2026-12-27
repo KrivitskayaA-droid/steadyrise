@@ -80,15 +80,16 @@
   function get(){ const data=JSON.parse(localStorage.getItem(KEY)??"{}");if(!data||typeof data!=="object"||Array.isArray(data))throw Error("Ошибка базы. Не очищай данные браузера");return data; }
   function apply(l){
     var r = document.documentElement;
-    if (l.pal && l.pal !== "plum") r.setAttribute("data-pal", l.pal); else r.removeAttribute("data-pal");
-    if (l.mode === "light" || l.mode === "dark") r.setAttribute("data-theme", l.mode); else r.removeAttribute("data-theme");
+    r.dataset.pal=l.pal||"emerald";
     var dark = l.mode === "dark" || (l.mode !== "light" && window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);
-    var c = l.pal === "emerald" ? (dark ? "#121917" : "#1F6B5C") : (dark ? "#141917" : "#7A2E5C");
+    r.dataset.theme=dark?'dark':'light';
+    var c=dark?'#183a39':'#d2ede4';
     var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", c);
   }
   window.SR_LOOK = {
-    get: function(){ var l = get(); return { pal: l.pal || "plum", mode: l.mode || "auto" }; },
+    get: function(){ var l = get(); return { pal: l.pal || "emerald", mode: l.mode || "auto" }; },
     set: function(patch){ var l = Object.assign(get(), patch); try { localStorage.setItem(KEY, JSON.stringify(l)); } catch(e){} apply(l); }
   };
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change",()=>apply(get()));
   apply(get());
 })();
